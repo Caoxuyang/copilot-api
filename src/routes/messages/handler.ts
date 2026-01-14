@@ -5,6 +5,7 @@ import { streamSSE } from "hono/streaming"
 
 import { awaitApproval } from "~/lib/approval"
 import { checkRateLimit } from "~/lib/rate-limit"
+import { logEntry } from "~/lib/session-logger"
 import { state } from "~/lib/state"
 import {
   createChatCompletions,
@@ -27,6 +28,11 @@ export async function handleCompletion(c: Context) {
 
   const anthropicPayload = await c.req.json<AnthropicMessagesPayload>()
   consola.debug("Anthropic request payload:", JSON.stringify(anthropicPayload))
+
+  // Log session entry if enabled
+  if (state.sessionLogging) {
+    await logEntry("messages", "anthropic", anthropicPayload)
+  }
 
   const openAIPayload = translateToOpenAI(anthropicPayload)
   consola.debug(
