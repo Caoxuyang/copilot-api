@@ -8,6 +8,7 @@ import invariant from "tiny-invariant"
 
 import { ensurePaths } from "./lib/paths"
 import { initProxyFromEnv } from "./lib/proxy"
+import { startSession } from "./lib/session-logger"
 import { generateEnvScript } from "./lib/shell"
 import { state } from "./lib/state"
 import { setupCopilotToken, setupGitHubToken } from "./lib/token"
@@ -25,6 +26,7 @@ interface RunServerOptions {
   claudeCode: boolean
   showToken: boolean
   proxyEnv: boolean
+  sessionLog: boolean
 }
 
 export async function runServer(options: RunServerOptions): Promise<void> {
@@ -46,9 +48,14 @@ export async function runServer(options: RunServerOptions): Promise<void> {
   state.rateLimitSeconds = options.rateLimit
   state.rateLimitWait = options.rateLimitWait
   state.showToken = options.showToken
+  state.sessionLogging = options.sessionLog
 
   await ensurePaths()
   await cacheVSCodeVersion()
+
+  if (options.sessionLog) {
+    await startSession()
+  }
 
   if (options.githubToken) {
     state.githubToken = options.githubToken
@@ -184,6 +191,12 @@ export const start = defineCommand({
       default: false,
       description: "Initialize proxy from environment variables",
     },
+    "session-log": {
+      alias: "s",
+      type: "boolean",
+      default: false,
+      description: "Enable session logging to capture prompts for replay",
+    },
   },
   run({ args }) {
     const rateLimitRaw = args["rate-limit"]
@@ -202,6 +215,7 @@ export const start = defineCommand({
       claudeCode: args["claude-code"],
       showToken: args["show-token"],
       proxyEnv: args["proxy-env"],
+      sessionLog: args["session-log"],
     })
   },
 })
