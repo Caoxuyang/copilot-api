@@ -1,0 +1,1858 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Claude Code Log Viewer</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+            background: #0d1117;
+            color: #c9d1d9;
+            line-height: 1.6;
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        header {
+            background: #161b22;
+            border-bottom: 1px solid #30363d;
+            padding: 15px 20px;
+            position: sticky;
+            top: 0;
+            z-index: 100;
+        }
+
+        .header-content {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        h1 {
+            color: #58a6ff;
+            font-size: 20px;
+            font-weight: 600;
+        }
+
+        .controls {
+            display: flex;
+            gap: 10px;
+            align-items: center;
+        }
+
+        select {
+            background: #0d1117;
+            color: #c9d1d9;
+            border: 1px solid #30363d;
+            padding: 6px 12px;
+            border-radius: 6px;
+            font-size: 13px;
+            cursor: pointer;
+            outline: none;
+        }
+
+        select:hover {
+            border-color: #58a6ff;
+        }
+
+        .session-info {
+            font-size: 12px;
+            color: #8b949e;
+            margin-left: 10px;
+        }
+
+        button {
+            background: #238636;
+            color: white;
+            border: none;
+            padding: 6px 12px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 13px;
+            font-weight: 500;
+            transition: background 0.2s;
+        }
+
+        button:hover {
+            background: #2ea043;
+        }
+
+        button.danger {
+            background: #da3633;
+        }
+
+        button.danger:hover {
+            background: #f85149;
+        }
+
+        button.secondary {
+            background: #21262d;
+            border: 1px solid #30363d;
+        }
+
+        button.secondary:hover {
+            background: #30363d;
+        }
+
+        .auto-refresh {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 13px;
+        }
+
+        .auto-refresh input[type="checkbox"] {
+            cursor: pointer;
+        }
+
+        .main-container {
+            display: flex;
+            height: calc(100vh - 65px);
+        }
+
+        .left-panel {
+            width: 400px;
+            border-right: 1px solid #30363d;
+            display: flex;
+            flex-direction: column;
+            background: #0d1117;
+        }
+
+        .filter-bar {
+            padding: 15px;
+            border-bottom: 1px solid #30363d;
+            background: #161b22;
+        }
+
+        .filter-bar input {
+            width: 100%;
+            background: #0d1117;
+            border: 1px solid #30363d;
+            color: #c9d1d9;
+            padding: 8px 12px;
+            border-radius: 6px;
+            font-size: 13px;
+            margin-bottom: 8px;
+        }
+
+        .filter-bar input:focus {
+            outline: none;
+            border-color: #58a6ff;
+        }
+
+        .stats {
+            display: flex;
+            gap: 10px;
+            font-size: 11px;
+        }
+
+        .stat {
+            flex: 1;
+            text-align: center;
+        }
+
+        .stat-label {
+            color: #8b949e;
+            margin-bottom: 2px;
+        }
+
+        .stat-value {
+            font-weight: 600;
+            color: #58a6ff;
+            font-size: 14px;
+        }
+
+        .request-list {
+            flex: 1;
+            overflow-y: auto;
+        }
+
+        .request-item {
+            padding: 12px 15px;
+            border-bottom: 1px solid #30363d;
+            cursor: pointer;
+            transition: background 0.2s;
+            position: relative;
+        }
+
+        .request-item.subagent {
+            padding-left: 35px;
+            border-left: 2px solid #8957e5;
+            margin-left: 10px;
+            background: linear-gradient(90deg, rgba(137, 87, 229, 0.05) 0%, transparent 100%);
+        }
+
+        .request-item.subagent::before {
+            content: '↳';
+            position: absolute;
+            left: 15px;
+            top: 12px;
+            color: #8957e5;
+            font-size: 14px;
+            font-weight: bold;
+        }
+
+        .request-item:hover {
+            background: #161b22;
+        }
+
+        .request-item.selected {
+            background: #1c2128;
+            border-left: 3px solid #58a6ff;
+        }
+
+        .request-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 4px;
+        }
+
+        .request-method {
+            display: inline-block;
+            padding: 2px 6px;
+            border-radius: 3px;
+            font-weight: 600;
+            font-size: 10px;
+            margin-right: 6px;
+        }
+
+        .method-GET { background: #1f6feb; color: white; }
+        .method-POST { background: #238636; color: white; }
+        .method-PUT { background: #9e6a03; color: white; }
+        .method-DELETE { background: #da3633; color: white; }
+
+        .request-endpoint {
+            font-family: 'SF Mono', Monaco, 'Cascadia Code', monospace;
+            font-size: 11px;
+            color: #8b949e;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .request-meta {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 11px;
+        }
+
+        .request-time {
+            color: #8b949e;
+        }
+
+        .status-code {
+            padding: 2px 6px;
+            border-radius: 3px;
+            font-weight: 600;
+            font-size: 10px;
+        }
+
+        .status-2xx { background: #238636; color: white; }
+        .status-3xx { background: #1f6feb; color: white; }
+        .status-4xx { background: #9e6a03; color: white; }
+        .status-5xx { background: #da3633; color: white; }
+
+        .right-panel {
+            flex: 1;
+            overflow-y: auto;
+            padding: 20px;
+        }
+
+        .detail-section {
+            margin-bottom: 24px;
+        }
+
+        .detail-title {
+            font-weight: 600;
+            color: #58a6ff;
+            margin-bottom: 12px;
+            font-size: 16px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .detail-subtitle {
+            font-weight: 600;
+            color: #c9d1d9;
+            margin: 16px 0 8px 0;
+            font-size: 14px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .copy-btn {
+            background: #21262d;
+            border: 1px solid #30363d;
+            color: #8b949e;
+            padding: 4px 8px;
+            border-radius: 4px;
+            font-size: 11px;
+            cursor: pointer;
+            transition: all 0.2s;
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+        }
+
+        .copy-btn:hover {
+            background: #30363d;
+            color: #c9d1d9;
+            border-color: #58a6ff;
+        }
+
+        .copy-btn.copied {
+            background: #238636;
+            border-color: #238636;
+            color: white;
+        }
+
+        .info-grid {
+            display: grid;
+            grid-template-columns: auto 1fr;
+            gap: 8px 16px;
+            margin-bottom: 12px;
+        }
+
+        .info-label {
+            color: #8b949e;
+            font-size: 13px;
+        }
+
+        .info-value {
+            color: #c9d1d9;
+            font-size: 13px;
+            font-family: 'SF Mono', Monaco, 'Cascadia Code', monospace;
+        }
+
+        .badge {
+            display: inline-block;
+            padding: 4px 8px;
+            border-radius: 4px;
+            font-size: 11px;
+            font-weight: 600;
+            background: #1f6feb;
+            color: white;
+        }
+
+        .badge.tool { background: #9e6a03; }
+        .badge.agent { background: #da3633; }
+        .badge.subagent { background: #8957e5; }
+        .badge.operation { background: #1f6feb; }
+        .badge.summary { background: #0969da; }
+
+        .code-block {
+            background: #161b22;
+            border: 1px solid #30363d;
+            border-radius: 6px;
+            padding: 12px;
+            overflow-x: auto;
+            font-family: 'SF Mono', Monaco, 'Cascadia Code', monospace;
+            font-size: 12px;
+            line-height: 1.5;
+            max-height: 400px;
+            overflow-y: auto;
+        }
+
+        .message-block {
+            background: #161b22;
+            border: 1px solid #30363d;
+            border-radius: 6px;
+            padding: 12px;
+            margin-bottom: 12px;
+        }
+
+        .message-role {
+            color: #58a6ff;
+            font-weight: 600;
+            font-size: 12px;
+            margin-bottom: 8px;
+        }
+
+        .message-content {
+            color: #c9d1d9;
+            font-size: 13px;
+            white-space: pre-wrap;
+            word-wrap: break-word;
+        }
+
+        .tool-call {
+            background: #1c2128;
+            border-left: 3px solid #9e6a03;
+            padding: 10px;
+            margin: 8px 0;
+            border-radius: 4px;
+        }
+
+        .tool-name {
+            color: #f0883e;
+            font-weight: 600;
+            font-size: 13px;
+            margin-bottom: 4px;
+        }
+
+        .loading, .empty {
+            text-align: center;
+            padding: 40px 20px;
+            color: #8b949e;
+        }
+
+        .empty h2 {
+            margin-bottom: 8px;
+            color: #c9d1d9;
+        }
+
+        pre {
+            margin: 0;
+            white-space: pre-wrap;
+            word-wrap: break-word;
+        }
+
+        .json-key { color: #79c0ff; }
+        .json-string { color: #a5d6ff; }
+        .json-number { color: #79c0ff; }
+        .json-boolean { color: #ff7b72; }
+        .json-null { color: #8b949e; }
+
+        .collapsible {
+            cursor: pointer;
+            user-select: none;
+        }
+
+        .collapsible::before {
+            content: '▼';
+            display: inline-block;
+            margin-right: 6px;
+            transition: transform 0.2s;
+            font-size: 10px;
+        }
+
+        .collapsible.collapsed::before {
+            transform: rotate(-90deg);
+        }
+
+        .collapsible-content {
+            overflow: hidden;
+            transition: max-height 0.3s ease;
+        }
+
+        .collapsible-content.collapsed {
+            max-height: 0;
+        }
+    </style>
+</head>
+<body>
+    <header>
+        <div class="header-content">
+            <h1>Claude Code Log Viewer</h1>
+            <div class="controls">
+                <select id="sessionSelect" onchange="onSessionChange()">
+                    <option value="">Loading sessions...</option>
+                </select>
+                <span class="session-info" id="sessionInfo"></span>
+                <div class="auto-refresh">
+                    <input type="checkbox" id="autoRefresh" checked>
+                    <label for="autoRefresh">Auto-refresh</label>
+                </div>
+                <button class="secondary" onclick="refreshLogs()">Refresh</button>
+                <button class="danger" onclick="clearLogs()">Clear Session</button>
+                <button class="danger" onclick="deleteCurrentSession()">Delete Session</button>
+            </div>
+        </div>
+    </header>
+
+    <div class="main-container">
+        <div class="left-panel">
+            <div class="filter-bar">
+                <input type="text" id="searchInput" placeholder="Search requests...">
+                <div class="stats">
+                    <div class="stat">
+                        <div class="stat-label">Total</div>
+                        <div class="stat-value" id="totalRequests">0</div>
+                    </div>
+                    <div class="stat">
+                        <div class="stat-label">Avg Time</div>
+                        <div class="stat-value" id="avgDuration">0ms</div>
+                    </div>
+                    <div class="stat">
+                        <div class="stat-label">Success</div>
+                        <div class="stat-value" id="successRate">0%</div>
+                    </div>
+                </div>
+            </div>
+            <div class="request-list" id="requestList">
+                <div class="loading">Loading logs...</div>
+            </div>
+        </div>
+
+        <div class="right-panel" id="detailPanel">
+            <div class="empty">
+                <h2>No request selected</h2>
+                <p>Select a request from the left panel to view details.</p>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let allLogs = [];
+        let selectedLogId = null;
+        let allSessions = [];
+        let currentSessionId = null;
+        let parentChildMap = {}; // Maps child request ID to parent request ID
+        let childrenMap = {}; // Maps parent request ID to array of child request IDs
+
+        // UI state preservation
+        let collapsedSystemPrompts = new Set(); // Set of log IDs with collapsed system prompts
+        let expandedMessageSections = new Set(); // Set of log IDs with expanded messages
+        let scrollPosition = 0; // Preserve scroll position
+
+        // Build parent-child relationship map
+        function buildRelationshipMap() {
+            parentChildMap = {};
+            childrenMap = {};
+
+            // First pass: collect all task IDs from parent requests
+            const taskIdToParentMap = {}; // Maps task ID to parent request ID
+
+            allLogs.forEach(log => {
+                if (log.endpoint.includes('/v1/messages') && log.response && log.response.body) {
+                    try {
+                        const resBody = typeof log.response.body === 'string'
+                            ? JSON.parse(log.response.body)
+                            : log.response.body;
+
+                        // Look for Task tool calls in response
+                        if (resBody.content && Array.isArray(resBody.content)) {
+                            resBody.content.forEach(block => {
+                                if (block.type === 'tool_use' && block.name === 'Task') {
+                                    taskIdToParentMap[block.id] = log.id;
+                                }
+                            });
+                        }
+                    } catch (e) {
+                        // Ignore parsing errors
+                    }
+                }
+            });
+
+            // Second pass: match subagent requests to their parent
+            allLogs.forEach(log => {
+                if (log.endpoint.includes('/v1/messages') && log.request.body) {
+                    try {
+                        const reqBody = typeof log.request.body === 'string'
+                            ? JSON.parse(log.request.body)
+                            : log.request.body;
+
+                        // Check if this is a subagent by looking at system prompt
+                        const parsed = parseClaudeRequest(reqBody);
+                        if (parsed.isSubagent && reqBody.messages && Array.isArray(reqBody.messages)) {
+                            // Look for tool_result that references a task ID
+                            for (const msg of reqBody.messages) {
+                                if (Array.isArray(msg.content)) {
+                                    for (const block of msg.content) {
+                                        if (block.type === 'tool_result' && block.tool_use_id) {
+                                            const parentId = taskIdToParentMap[block.tool_use_id];
+                                            if (parentId) {
+                                                parentChildMap[log.id] = parentId;
+                                                if (!childrenMap[parentId]) {
+                                                    childrenMap[parentId] = [];
+                                                }
+                                                childrenMap[parentId].push(log.id);
+                                                return; // Found the parent, move to next log
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    } catch (e) {
+                        // Ignore parsing errors
+                    }
+                }
+            });
+
+            console.log('Built relationship map:', { parentChildMap, childrenMap });
+        }
+
+        // Copy to clipboard
+        function copyToClipboard(text, buttonId) {
+            navigator.clipboard.writeText(text).then(() => {
+                const btn = document.getElementById(buttonId);
+                if (btn) {
+                    const originalText = btn.innerHTML;
+                    btn.innerHTML = '✓ Copied!';
+                    btn.classList.add('copied');
+                    setTimeout(() => {
+                        btn.innerHTML = originalText;
+                        btn.classList.remove('copied');
+                    }, 2000);
+                }
+            }).catch(err => {
+                console.error('Failed to copy:', err);
+                alert('Failed to copy to clipboard');
+            });
+        }
+
+        // Toggle SSE events visibility
+        function toggleSSEEvents(logId) {
+            const detailView = document.getElementById(`sse-detail-${logId}`);
+            const btn = document.getElementById(`toggle-sse-${logId}`);
+            if (!detailView || !btn) return;
+
+            if (detailView.style.display === 'none') {
+                // Expand
+                detailView.style.display = 'block';
+                btn.innerHTML = '🔽 Collapse';
+            } else {
+                // Collapse
+                detailView.style.display = 'none';
+                btn.innerHTML = '🔼 Expand';
+            }
+        }
+
+        // Toggle system prompt visibility
+        function toggleSystemPrompt(logId) {
+            const container = document.getElementById(`system-prompt-${logId}`);
+            const btn = document.getElementById(`toggle-system-${logId}`);
+            if (!container || !btn) return;
+
+            const stateKey = `expanded-${logId}`;
+            if (container.style.display === 'none') {
+                container.style.display = 'block';
+                btn.innerHTML = '🔽 Collapse';
+                collapsedSystemPrompts.add(stateKey); // Mark as expanded
+            } else {
+                container.style.display = 'none';
+                btn.innerHTML = '🔼 Expand';
+                collapsedSystemPrompts.delete(stateKey); // Mark as collapsed
+            }
+        }
+
+        // Toggle response body visibility
+        function toggleResponseBody(logId) {
+            const container = document.getElementById(`response-body-${logId}`);
+            const btn = document.getElementById(`toggle-response-body-${logId}`);
+            if (!container || !btn) return;
+
+            const stateKey = `response-${logId}`;
+            if (container.style.display === 'none') {
+                container.style.display = 'block';
+                btn.innerHTML = '🔽 Collapse';
+                collapsedSystemPrompts.delete(stateKey);
+            } else {
+                container.style.display = 'none';
+                btn.innerHTML = '🔼 Expand';
+                collapsedSystemPrompts.add(stateKey);
+            }
+        }
+
+        // Toggle messages visibility
+        function toggleMessages(logId, totalMessages, initialShow = 10) {
+            const btnId = `toggle-messages-${logId}`;
+            const btn = document.getElementById(btnId);
+            if (!btn) return;
+
+            let isShowing = btn.getAttribute('data-showing') === 'true';
+
+            for (let i = initialShow; i < totalMessages; i++) {
+                const msgEl = document.getElementById(`msg-${logId}-${i}`);
+                if (msgEl) {
+                    msgEl.style.display = isShowing ? 'none' : 'block';
+                }
+            }
+
+            if (isShowing) {
+                btn.innerHTML = `📋 Show ${totalMessages - initialShow} More Messages`;
+                btn.setAttribute('data-showing', 'false');
+                expandedMessageSections.delete(logId);
+            } else {
+                btn.innerHTML = `📋 Hide ${totalMessages - initialShow} Messages`;
+                btn.setAttribute('data-showing', 'true');
+                expandedMessageSections.add(logId);
+            }
+
+            // Re-render to update button visibility
+            renderDetailPanel();
+        }
+
+        // Show all messages at once
+        function showAllMessages(logId, totalMessages) {
+            // Mark as expanded
+            expandedMessageSections.add(logId);
+
+            // Re-render the detail panel
+            renderDetailPanel();
+        }
+
+        // Parse SSE (Server-Sent Events) streaming response
+        function parseSSEResponse(sseText) {
+            if (!sseText || typeof sseText !== 'string') return null;
+
+            // Check if this looks like SSE format
+            if (!sseText.includes('event:') && !sseText.includes('data:')) return null;
+
+            const events = [];
+            const lines = sseText.split('\n');
+            let currentEvent = { event: null, data: null };
+
+            for (const line of lines) {
+                if (line.startsWith('event:')) {
+                    currentEvent.event = line.substring(6).trim();
+                } else if (line.startsWith('data:')) {
+                    const dataStr = line.substring(5).trim();
+                    try {
+                        currentEvent.data = JSON.parse(dataStr);
+                    } catch (e) {
+                        currentEvent.data = dataStr;
+                    }
+                } else if (line.trim() === '' && currentEvent.event) {
+                    events.push({ ...currentEvent });
+                    currentEvent = { event: null, data: null };
+                }
+            }
+
+            // Reconstruct the response
+            const result = {
+                isSSE: true,
+                events: events,
+                reconstructed: {
+                    id: null,
+                    model: null,
+                    role: 'assistant',
+                    content: [],
+                    stop_reason: null,
+                    usage: { input_tokens: 0, output_tokens: 0 }
+                }
+            };
+
+            // Parse events to reconstruct the message
+            let currentTextBlock = null;
+            let currentToolBlock = null;
+
+            for (const event of events) {
+                if (event.event === 'message_start' && event.data?.message) {
+                    result.reconstructed.id = event.data.message.id;
+                    result.reconstructed.model = event.data.message.model;
+                    result.reconstructed.usage.input_tokens = event.data.message.usage?.input_tokens || 0;
+                }
+                else if (event.event === 'content_block_start') {
+                    if (event.data?.content_block?.type === 'text') {
+                        currentTextBlock = { type: 'text', text: event.data.content_block.text || '' };
+                    } else if (event.data?.content_block?.type === 'tool_use') {
+                        currentToolBlock = {
+                            type: 'tool_use',
+                            id: event.data.content_block.id,
+                            name: event.data.content_block.name,
+                            input: {}
+                        };
+                    }
+                }
+                else if (event.event === 'content_block_delta') {
+                    if (event.data?.delta?.type === 'text_delta') {
+                        if (currentTextBlock) {
+                            currentTextBlock.text += event.data.delta.text;
+                        }
+                    } else if (event.data?.delta?.type === 'input_json_delta') {
+                        // Tool input is being streamed as JSON
+                    }
+                }
+                else if (event.event === 'content_block_stop') {
+                    if (currentTextBlock) {
+                        result.reconstructed.content.push(currentTextBlock);
+                        currentTextBlock = null;
+                    } else if (currentToolBlock) {
+                        result.reconstructed.content.push(currentToolBlock);
+                        currentToolBlock = null;
+                    }
+                }
+                else if (event.event === 'message_delta') {
+                    if (event.data?.delta?.stop_reason) {
+                        result.reconstructed.stop_reason = event.data.delta.stop_reason;
+                    }
+                    if (event.data?.usage) {
+                        result.reconstructed.usage.output_tokens = event.data.usage.output_tokens || 0;
+                    }
+                }
+            }
+
+            return result;
+        }
+
+        // Encode text to Base64 (handles Unicode)
+        function encodeBase64(str) {
+            try {
+                return btoa(unescape(encodeURIComponent(str)));
+            } catch (e) {
+                console.error('Failed to encode:', e);
+                return '';
+            }
+        }
+
+        // Decode Base64 to text (handles Unicode)
+        function decodeBase64(str) {
+            try {
+                return decodeURIComponent(escape(atob(str)));
+            } catch (e) {
+                console.error('Failed to decode:', e);
+                return '';
+            }
+        }
+
+        // Copy from data attribute
+        function copyFromElement(buttonId) {
+            const btn = document.getElementById(buttonId);
+            if (!btn) return;
+
+            // Get the Base64 encoded text and decode it
+            const encodedText = btn.getAttribute('data-copy-text');
+            if (!encodedText) return;
+
+            const decodedText = decodeBase64(encodedText);
+            if (!decodedText) {
+                alert('Failed to copy to clipboard');
+                return;
+            }
+
+            navigator.clipboard.writeText(decodedText).then(() => {
+                const originalText = btn.innerHTML;
+                btn.innerHTML = '✓ Copied!';
+                btn.classList.add('copied');
+                setTimeout(() => {
+                    btn.innerHTML = originalText;
+                    btn.classList.remove('copied');
+                }, 2000);
+            }).catch(err => {
+                console.error('Failed to copy:', err);
+                alert('Failed to copy to clipboard');
+            });
+        }
+
+        // Format JSON with syntax highlighting
+        function formatJSON(obj) {
+            const json = JSON.stringify(obj, null, 2);
+            return json.replace(/("(\\u[a-zA-Z0-9]{4}|\\[^u]|[^\\"])*"(\s*:)?|\b(true|false|null)\b|-?\d+(?:\.\d*)?(?:[eE][+\-]?\d+)?)/g, function (match) {
+                let cls = 'json-number';
+                if (/^"/.test(match)) {
+                    if (/:$/.test(match)) {
+                        cls = 'json-key';
+                    } else {
+                        cls = 'json-string';
+                    }
+                } else if (/true|false/.test(match)) {
+                    cls = 'json-boolean';
+                } else if (/null/.test(match)) {
+                    cls = 'json-null';
+                }
+                return '<span class="' + cls + '">' + match + '</span>';
+            });
+        }
+
+        // Format timestamp
+        function formatTime(timestamp) {
+            const date = new Date(timestamp);
+            return date.toLocaleString();
+        }
+
+        // Get status class
+        function getStatusClass(status) {
+            if (status >= 200 && status < 300) return 'status-2xx';
+            if (status >= 300 && status < 400) return 'status-3xx';
+            if (status >= 400 && status < 500) return 'status-4xx';
+            return 'status-5xx';
+        }
+
+        // Escape HTML
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+
+        // Truncate text
+        function truncate(text, maxLength) {
+            if (text.length <= maxLength) return text;
+            return text.substring(0, maxLength) + '...';
+        }
+
+        // Parse Claude API request
+        function parseClaudeRequest(requestBody) {
+            const parsed = {
+                model: requestBody.model || 'Unknown',
+                maxTokens: requestBody.max_tokens || 'N/A',
+                temperature: requestBody.temperature ?? 'N/A',
+                systemPrompt: null,
+                messages: [],
+                toolCount: 0,
+                tools: [],
+                isSubagent: false,
+                subagentType: null,
+                operations: [],
+                parentTaskId: null,
+                spawnedTasks: []
+            };
+
+            // Extract system prompt and detect subagent
+            if (requestBody.system) {
+                if (typeof requestBody.system === 'string') {
+                    parsed.systemPrompt = requestBody.system;
+                } else if (Array.isArray(requestBody.system)) {
+                    parsed.systemPrompt = requestBody.system.map(s => {
+                        if (typeof s === 'string') return s;
+                        if (s.type === 'text') return s.text;
+                        return JSON.stringify(s);
+                    }).join('\n\n');
+                }
+
+                // Detect subagent from system prompt
+                const systemText = parsed.systemPrompt.toLowerCase();
+                if (systemText.includes('subagent') || systemText.includes('agent type') || systemText.includes('specialized agent')) {
+                    parsed.isSubagent = true;
+
+                    // Try to extract subagent type
+                    const typeMatch = parsed.systemPrompt.match(/subagent[_\s]?type[:\s]+([a-zA-Z0-9\-_]+)/i);
+                    if (typeMatch) {
+                        parsed.subagentType = typeMatch[1];
+                    } else if (systemText.includes('explore')) {
+                        parsed.subagentType = 'Explore';
+                    } else if (systemText.includes('plan')) {
+                        parsed.subagentType = 'Plan';
+                    } else if (systemText.includes('bash')) {
+                        parsed.subagentType = 'Bash';
+                    }
+                }
+
+                // Detect context summary operation
+                if (systemText.includes('context summary') || systemText.includes('summarize') && systemText.includes('conversation')) {
+                    parsed.operations.push('Context Summary');
+                }
+
+                // Detect other operations
+                if (systemText.includes('tool use') || systemText.includes('function calling')) {
+                    parsed.operations.push('Tool Use');
+                }
+            }
+
+            // Extract messages and detect parent-child relationships
+            if (requestBody.messages && Array.isArray(requestBody.messages)) {
+                parsed.messages = requestBody.messages;
+
+                // Look for Task tool calls that spawned this subagent
+                requestBody.messages.forEach(msg => {
+                    if (Array.isArray(msg.content)) {
+                        msg.content.forEach(block => {
+                            // Detect if parent is spawning tasks
+                            if (block.type === 'tool_use' && block.name === 'Task') {
+                                parsed.spawnedTasks.push({
+                                    taskId: block.id,
+                                    subagentType: block.input?.subagent_type,
+                                    description: block.input?.description
+                                });
+                            }
+                            // Detect if this request is a result of a task spawn
+                            if (block.type === 'tool_result' && block.tool_use_id && parsed.isSubagent) {
+                                parsed.parentTaskId = block.tool_use_id;
+                            }
+                        });
+                    }
+                });
+            }
+
+            // Extract tools
+            if (requestBody.tools && Array.isArray(requestBody.tools)) {
+                parsed.toolCount = requestBody.tools.length;
+                parsed.tools = requestBody.tools;
+            }
+
+            return parsed;
+        }
+
+        // Parse Claude API response
+        function parseClaudeResponse(responseBody) {
+            // First check if it's SSE streaming format
+            if (typeof responseBody === 'string') {
+                const sseResult = parseSSEResponse(responseBody);
+                if (sseResult) {
+                    // Use the reconstructed response
+                    responseBody = sseResult.reconstructed;
+                    responseBody._isSSE = true;
+                    responseBody._sseEvents = sseResult.events;
+                }
+            }
+
+            const parsed = {
+                model: responseBody.model || 'Unknown',
+                stopReason: responseBody.stop_reason || 'N/A',
+                inputTokens: responseBody.usage?.input_tokens || 0,
+                outputTokens: responseBody.usage?.output_tokens || 0,
+                content: [],
+                toolCalls: [],
+                textBlocks: [],
+                isSSE: responseBody._isSSE || false,
+                sseEvents: responseBody._sseEvents || null,
+                spawnedTaskIds: []
+            };
+
+            // Extract content blocks
+            if (responseBody.content && Array.isArray(responseBody.content)) {
+                parsed.content = responseBody.content;
+
+                responseBody.content.forEach(block => {
+                    if (block.type === 'text') {
+                        parsed.textBlocks.push(block.text);
+                    } else if (block.type === 'tool_use') {
+                        parsed.toolCalls.push(block);
+                        // Track Task tool calls that spawn subagents
+                        if (block.name === 'Task') {
+                            parsed.spawnedTaskIds.push(block.id);
+                        }
+                    }
+                });
+            }
+
+            return parsed;
+        }
+
+        // Create request list item HTML
+        function createRequestItem(log) {
+            const statusClass = log.response ? getStatusClass(log.response.status) : '';
+            const isSelected = log.id === selectedLogId;
+            const date = new Date(log.timestamp);
+            const timeString = date.toLocaleTimeString();
+
+            // Parse request details for left panel preview
+            let modelName = '';
+            let messageCount = 0;
+            let toolCallCount = 0;
+            let requestDetails = null;
+            const parentId = parentChildMap[log.id];
+            const childrenIds = childrenMap[log.id] || [];
+
+            if (log.endpoint.includes('/v1/messages') && log.request.body) {
+                try {
+                    const body = typeof log.request.body === 'string'
+                        ? JSON.parse(log.request.body)
+                        : log.request.body;
+                    modelName = body.model || '';
+                    messageCount = body.messages?.length || 0;
+
+                    // Parse for subagent detection
+                    requestDetails = parseClaudeRequest(body);
+
+                    // Count tool calls in the response
+                    if (log.response && log.response.body) {
+                        try {
+                            let resBody = typeof log.response.body === 'string'
+                                ? log.response.body
+                                : log.response.body;
+
+                            // Check if it's SSE format and parse accordingly
+                            if (typeof resBody === 'string') {
+                                const sseResult = parseSSEResponse(resBody);
+                                if (sseResult) {
+                                    resBody = sseResult.reconstructed;
+                                } else {
+                                    resBody = JSON.parse(resBody);
+                                }
+                            }
+
+                            toolCallCount = resBody.content?.filter(c => c.type === 'tool_use').length || 0;
+                        } catch (e) {
+                            // Ignore parsing errors for preview
+                        }
+                    }
+                } catch (e) {
+                    console.error('Failed to parse for preview:', e);
+                }
+            }
+
+            return `
+                <div class="request-item ${isSelected ? 'selected' : ''} ${requestDetails && requestDetails.isSubagent ? 'subagent' : ''}" onclick="selectLog('${log.id}')">
+                    <div class="request-header">
+                        <span class="request-method method-${log.method}">${log.method}</span>
+                        ${log.response ? `<span class="status-code ${statusClass}">${log.response.status}</span>` : ''}
+                    </div>
+                    ${parentId ? `
+                    <div style="font-size: 9px; color: #8957e5; margin-bottom: 2px; font-weight: 600; cursor: pointer;" onclick="event.stopPropagation(); selectLog('${parentId}');">
+                        ↳ Spawned by ${parentId.substring(0, 8)}... (click to view)
+                    </div>
+                    ` : ''}
+                    <div class="request-endpoint">${truncate(log.endpoint, 40)}</div>
+                    ${modelName ? `<div style="font-size: 10px; color: #8b949e; margin-top: 2px;">${escapeHtml(modelName)}</div>` : ''}
+                    ${requestDetails && (requestDetails.isSubagent || requestDetails.operations.length > 0) ? `
+                    <div style="margin-top: 4px; display: flex; flex-wrap: wrap; gap: 4px;">
+                        ${requestDetails.isSubagent ? `<span class="badge subagent">🤖 ${requestDetails.subagentType || 'Subagent'}</span>` : ''}
+                        ${requestDetails.operations.map(op => `<span class="badge ${op === 'Context Summary' ? 'summary' : 'operation'}">${op}</span>`).join('')}
+                    </div>
+                    ` : ''}
+                    ${messageCount > 0 || toolCallCount > 0 || childrenIds.length > 0 ? `
+                    <div style="font-size: 10px; color: #58a6ff; margin-top: 4px; display: flex; gap: 8px;">
+                        ${messageCount > 0 ? `<span>💬 ${messageCount} msgs</span>` : ''}
+                        ${toolCallCount > 0 ? `<span>🔧 ${toolCallCount} tools</span>` : ''}
+                        ${childrenIds.length > 0 ? `<span style="color: #8957e5;">🤖 ${childrenIds.length} spawned</span>` : ''}
+                    </div>
+                    ` : ''}
+                    <div class="request-meta">
+                        <span class="request-time">${timeString}</span>
+                        <span>${log.duration}ms</span>
+                    </div>
+                </div>
+            `;
+        }
+
+        // Create detail panel HTML
+        function createDetailPanel(log) {
+            if (!log) {
+                return `
+                    <div class="empty">
+                        <h2>No request selected</h2>
+                        <p>Select a request from the left panel to view details.</p>
+                    </div>
+                `;
+            }
+
+            const statusClass = log.response ? getStatusClass(log.response.status) : '';
+            let requestDetails = null;
+            let responseDetails = null;
+
+            // Parse Claude API request if it's a messages endpoint
+            if (log.endpoint.includes('/v1/messages') && log.request.body) {
+                try {
+                    const body = typeof log.request.body === 'string'
+                        ? JSON.parse(log.request.body)
+                        : log.request.body;
+                    requestDetails = parseClaudeRequest(body);
+                } catch (e) {
+                    console.error('Failed to parse request:', e);
+                }
+            }
+
+            // Parse Claude API response
+            if (log.response && log.response.body) {
+                try {
+                    // parseClaudeResponse handles both JSON and SSE formats
+                    let body = log.response.body;
+
+                    // Only parse as JSON if it's a string and NOT SSE format
+                    if (typeof body === 'string') {
+                        // Check if it looks like SSE (let parseClaudeResponse handle it)
+                        if (!body.includes('event:') && !body.includes('data:')) {
+                            body = JSON.parse(body);
+                        }
+                    }
+
+                    responseDetails = parseClaudeResponse(body);
+                } catch (e) {
+                    console.error('Failed to parse response:', e);
+                }
+            }
+
+            let html = `
+                <div class="detail-section">
+                    <div class="detail-title">📋 Request Overview</div>
+                    <div class="info-grid">
+                        <div class="info-label">Request ID:</div>
+                        <div class="info-value" style="font-family: monospace; font-size: 11px;">${escapeHtml(log.id)}</div>
+                        ${parentChildMap[log.id] ? `
+                        <div class="info-label">Parent Request:</div>
+                        <div class="info-value">
+                            <button class="copy-btn" onclick="selectLog('${parentChildMap[log.id]}')" style="padding: 4px 8px;">
+                                📎 Jump to ${parentChildMap[log.id].substring(0, 8)}...
+                            </button>
+                        </div>
+                        ` : ''}
+                        ${childrenMap[log.id] && childrenMap[log.id].length > 0 ? `
+                        <div class="info-label">Child Requests:</div>
+                        <div class="info-value">
+                            <div style="display: flex; flex-wrap: wrap; gap: 4px;">
+                                ${childrenMap[log.id].map(childId => `
+                                    <button class="copy-btn" onclick="selectLog('${childId}')" style="padding: 4px 8px; font-size: 10px;">
+                                        🤖 ${childId.substring(0, 8)}...
+                                    </button>
+                                `).join('')}
+                            </div>
+                        </div>
+                        ` : ''}
+                        <div class="info-label">Endpoint:</div>
+                        <div class="info-value">${escapeHtml(log.endpoint)}</div>
+                        <div class="info-label">Method:</div>
+                        <div class="info-value">${log.method}</div>
+                        <div class="info-label">Timestamp:</div>
+                        <div class="info-value">${formatTime(log.timestamp)}</div>
+                        <div class="info-label">Duration:</div>
+                        <div class="info-value">${log.duration}ms</div>
+                        ${log.response ? `
+                        <div class="info-label">Status:</div>
+                        <div class="info-value"><span class="status-code ${statusClass}">${log.response.status}</span></div>
+                        ` : ''}
+                        ${requestDetails && requestDetails.isSubagent ? `
+                        <div class="info-label">Type:</div>
+                        <div class="info-value"><span class="badge subagent">🤖 Delegated to ${requestDetails.subagentType || 'Subagent'}</span></div>
+                        ` : ''}
+                    </div>
+                </div>
+            `;
+
+            // Request details for Claude API
+            if (requestDetails) {
+                html += `
+                    <div class="detail-section">
+                        <div class="detail-title">
+                            <span>🤖 Request Details</span>
+                            <div style="display: flex; gap: 6px;">
+                                ${requestDetails.isSubagent ? `<span class="badge subagent">🤖 ${requestDetails.subagentType || 'Subagent'}</span>` : ''}
+                                ${requestDetails.operations.map(op => `<span class="badge ${op === 'Context Summary' ? 'summary' : 'operation'}">${op}</span>`).join('')}
+                            </div>
+                        </div>
+                        <div class="info-grid">
+                            <div class="info-label">Requested Model:</div>
+                            <div class="info-value">${escapeHtml(requestDetails.model)}</div>
+                            ${responseDetails ? `
+                            <div class="info-label">Responding Model:</div>
+                            <div class="info-value" style="color: #58a6ff; font-weight: 600;">${escapeHtml(responseDetails.model)}</div>
+                            ` : ''}
+                            <div class="info-label">Max Tokens:</div>
+                            <div class="info-value">${requestDetails.maxTokens}</div>
+                            <div class="info-label">Temperature:</div>
+                            <div class="info-value">${requestDetails.temperature}</div>
+                            <div class="info-label">Tools Available:</div>
+                            <div class="info-value">${requestDetails.toolCount}</div>
+                            <div class="info-label">Messages:</div>
+                            <div class="info-value">${requestDetails.messages.length}</div>
+                            ${requestDetails.spawnedTasks.length > 0 ? `
+                            <div class="info-label">Spawned Tasks:</div>
+                            <div class="info-value"><span class="badge operation">${requestDetails.spawnedTasks.length} task(s)</span></div>
+                            ` : ''}
+                        </div>
+                `;
+
+                // Show spawned tasks if any
+                if (requestDetails.spawnedTasks.length > 0) {
+                    html += `
+                        <div class="detail-subtitle">
+                            <span>📤 Spawned Subagent Tasks (${requestDetails.spawnedTasks.length})</span>
+                        </div>
+                        <div style="display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px;">
+                    `;
+                    requestDetails.spawnedTasks.forEach((task, idx) => {
+                        html += `
+                            <div style="padding: 10px; background: #1c2128; border-left: 3px solid #8957e5; border-radius: 4px;">
+                                <div style="font-weight: 600; color: #8957e5; font-size: 12px; margin-bottom: 4px;">
+                                    🤖 ${escapeHtml(task.subagentType || 'Unknown')} Agent
+                                </div>
+                                <div style="font-size: 11px; color: #8b949e; margin-bottom: 4px;">
+                                    Task ID: <span style="font-family: monospace;">${escapeHtml(task.taskId)}</span>
+                                </div>
+                                ${task.description ? `
+                                <div style="font-size: 11px; color: #c9d1d9;">
+                                    ${escapeHtml(task.description)}
+                                </div>
+                                ` : ''}
+                            </div>
+                        `;
+                    });
+                    html += `</div>`;
+                }
+
+                // System prompt
+                if (requestDetails.systemPrompt) {
+                    const copyBtnId = `copy-system-${log.id}`;
+                    const toggleBtnId = `toggle-system-${log.id}`;
+                    const systemPromptId = `system-prompt-${log.id}`;
+                    const encodedPrompt = encodeBase64(requestDetails.systemPrompt);
+
+                    // Collapsed by default unless explicitly expanded
+                    const isCollapsed = !collapsedSystemPrompts.has(`expanded-${log.id}`);
+
+                    html += `
+                        <div class="detail-subtitle">
+                            <span>System Prompt</span>
+                            <div style="display: flex; gap: 6px;">
+                                <button class="copy-btn" id="${toggleBtnId}" onclick="toggleSystemPrompt('${log.id}')">${isCollapsed ? '🔼 Expand' : '🔽 Collapse'}</button>
+                                <button class="copy-btn" id="${copyBtnId}" data-copy-text="${encodedPrompt}" onclick="copyFromElement('${copyBtnId}')">📋 Copy</button>
+                            </div>
+                        </div>
+                        <div id="${systemPromptId}" class="code-block" style="max-height: none; white-space: pre-wrap; display: ${isCollapsed ? 'none' : 'block'};">
+                            <pre>${escapeHtml(requestDetails.systemPrompt)}</pre>
+                        </div>
+                    `;
+                }
+
+                // Messages
+                if (requestDetails.messages.length > 0) {
+                    html += `
+                        <div class="detail-subtitle">
+                            <span>Messages (${requestDetails.messages.length})</span>
+                        </div>
+                    `;
+
+                    console.log(`Rendering ${requestDetails.messages.length} messages for log ${log.id}`);
+
+                    // Show messages with pagination
+                    const isExpanded = expandedMessageSections.has(log.id);
+                    const initialShow = 10; // Show first 10 by default
+                    requestDetails.messages.forEach((msg, idx) => {
+                        const msgId = `msg-${log.id}-${idx}`;
+                        const shouldShow = idx < initialShow || isExpanded; // Show first 10, or all if expanded
+
+                        html += `
+                            <div class="message-block" id="${msgId}" style="display: ${shouldShow ? 'block' : 'none'};">
+                                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+                                    <div class="message-role">${escapeHtml(msg.role).toUpperCase()} #${idx + 1}</div>
+                                    <div style="font-size: 10px; color: #8b949e;">${Array.isArray(msg.content) ? msg.content.length + ' blocks' : 'text'}</div>
+                                </div>
+                        `;
+
+                        if (Array.isArray(msg.content)) {
+                            // Handle multiple content blocks
+                            msg.content.forEach((c, cidx) => {
+                                if (typeof c === 'string') {
+                                    html += `<div class="message-content">${escapeHtml(c)}</div>`;
+                                } else if (c.type === 'text') {
+                                    html += `<div class="message-content">${escapeHtml(c.text)}</div>`;
+                                } else if (c.type === 'tool_result') {
+                                    html += `
+                                        <div style="margin: 8px 0; padding: 10px; background: #1c2128; border-left: 3px solid #238636; border-radius: 4px;">
+                                            <div style="font-weight: 600; color: #238636; font-size: 12px; margin-bottom: 4px;">🔧 Tool Result</div>
+                                            <div style="font-size: 11px; color: #8b949e; margin-bottom: 6px;">Tool Use ID: ${escapeHtml(c.tool_use_id)}</div>
+                                            ${c.is_error ? `<div style="color: #f85149; font-size: 12px; margin-bottom: 4px;">❌ Error</div>` : ''}
+                                            <div class="code-block" style="max-height: 400px; overflow-y: auto;">
+                                                <pre>${typeof c.content === 'string' ? escapeHtml(c.content) : formatJSON(c.content)}</pre>
+                                            </div>
+                                        </div>
+                                    `;
+                                } else if (c.type === 'tool_use') {
+                                    html += `
+                                        <div style="margin: 8px 0; padding: 10px; background: #1c2128; border-left: 3px solid #9e6a03; border-radius: 4px;">
+                                            <div style="font-weight: 600; color: #f0883e; font-size: 12px; margin-bottom: 4px;">🔨 Tool Use: ${escapeHtml(c.name)}</div>
+                                            <div style="font-size: 11px; color: #8b949e; margin-bottom: 6px;">ID: ${escapeHtml(c.id)}</div>
+                                            <div class="code-block" style="max-height: 400px; overflow-y: auto;">
+                                                <pre>${formatJSON(c.input)}</pre>
+                                            </div>
+                                        </div>
+                                    `;
+                                } else if (c.type === 'image') {
+                                    html += `<div style="color: #8b949e; font-size: 12px; margin: 4px 0;">🖼️ Image (${c.source?.type || 'unknown'})</div>`;
+                                } else {
+                                    // Unknown type, show as JSON
+                                    html += `
+                                        <div class="code-block" style="max-height: 300px; overflow-y: auto; margin: 8px 0;">
+                                            <pre>${formatJSON(c)}</pre>
+                                        </div>
+                                    `;
+                                }
+                            });
+                        } else {
+                            // Simple string content
+                            html += `<div class="message-content">${escapeHtml(msg.content)}</div>`;
+                        }
+
+                        html += `</div>`;
+                    });
+
+                    // Add show more/less button if there are more than 10 messages
+                    if (requestDetails.messages.length > 10) {
+                        console.log(`Should show button for ${log.id}: ${requestDetails.messages.length} messages, isExpanded: ${expandedMessageSections.has(log.id)}`);
+
+                        const toggleBtnId = `toggle-messages-${log.id}`;
+                        const isExpanded = expandedMessageSections.has(log.id);
+                        const remainingCount = requestDetails.messages.length - 10;
+
+                        if (!isExpanded) {
+                            // Show both buttons when collapsed
+                            html += `
+                                <div style="display: flex; gap: 8px; width: 100%; margin-top: 8px;">
+                                    <button class="copy-btn" onclick="showAllMessages('${log.id}', ${requestDetails.messages.length})" style="flex: 1;">
+                                        📋 Show All ${requestDetails.messages.length} Messages
+                                    </button>
+                                </div>
+                            `;
+                        } else {
+                            // Show hide button when expanded
+                            html += `
+                                <div style="display: flex; gap: 8px; width: 100%; margin-top: 8px;">
+                                    <button class="copy-btn" id="${toggleBtnId}" onclick="toggleMessages('${log.id}', ${requestDetails.messages.length}, 10)" data-showing="true" style="flex: 1;">
+                                        📋 Hide (Show Only First 10)
+                                    </button>
+                                </div>
+                            `;
+                        }
+                    } else {
+                        console.log(`No button for ${log.id}: only ${requestDetails.messages.length} messages`);
+                    }
+                }
+
+                // Tools
+                if (requestDetails.toolCount > 0) {
+                    html += `
+                        <div class="detail-subtitle">Available Tools (${requestDetails.toolCount})</div>
+                        <div style="display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px;">
+                    `;
+
+                    requestDetails.tools.forEach(tool => {
+                        html += `<span class="badge tool">${escapeHtml(tool.name)}</span>`;
+                    });
+
+                    html += `</div>`;
+                }
+
+                html += `</div>`;
+            } else if (log.request.body) {
+                // Generic request body
+                html += `
+                    <div class="detail-section">
+                        <div class="detail-title">📤 Request Body</div>
+                        <div class="code-block">
+                            <pre>${typeof log.request.body === 'string' ? escapeHtml(log.request.body) : formatJSON(log.request.body)}</pre>
+                        </div>
+                    </div>
+                `;
+            }
+
+            // Response details for Claude API
+            if (responseDetails) {
+                html += `
+                    <div class="detail-section">
+                        <div class="detail-title">
+                            <span>📨 Response Details ${responseDetails.isSSE ? '<span class="badge" style="background: #8957e5;">⚡ Streaming (SSE)</span>' : ''}</span>
+                        </div>
+                        <div class="info-grid">
+                            <div class="info-label">Model:</div>
+                            <div class="info-value">${escapeHtml(responseDetails.model)}</div>
+                            <div class="info-label">Stop Reason:</div>
+                            <div class="info-value">${escapeHtml(responseDetails.stopReason)}</div>
+                            <div class="info-label">Input Tokens:</div>
+                            <div class="info-value">${responseDetails.inputTokens.toLocaleString()}</div>
+                            <div class="info-label">Output Tokens:</div>
+                            <div class="info-value">${responseDetails.outputTokens.toLocaleString()}</div>
+                            <div class="info-label">Total Tokens:</div>
+                            <div class="info-value">${(responseDetails.inputTokens + responseDetails.outputTokens).toLocaleString()}</div>
+                            ${responseDetails.toolCalls.length > 0 ? `
+                            <div class="info-label">Tool Calls:</div>
+                            <div class="info-value"><span class="badge tool">${responseDetails.toolCalls.length} call(s)</span></div>
+                            ` : ''}
+                            ${responseDetails.spawnedTaskIds.length > 0 ? `
+                            <div class="info-label">Subagents Spawned:</div>
+                            <div class="info-value"><span class="badge subagent">🤖 ${responseDetails.spawnedTaskIds.length} task(s)</span></div>
+                            ` : ''}
+                        </div>
+                `;
+
+                // Show SSE events if available
+                if (responseDetails.isSSE && responseDetails.sseEvents) {
+                    const toggleSSEBtnId = `toggle-sse-${log.id}`;
+                    const sseDetailId = `sse-detail-${log.id}`;
+                    const sseRawId = `sse-raw-${log.id}`;
+
+                    // Reconstruct the final message from SSE events
+                    let messageId = null;
+                    let model = null;
+                    let stopReason = null;
+                    let inputTokens = 0;
+                    let outputTokens = 0;
+                    let textContent = '';
+                    let toolUses = [];
+
+                    responseDetails.sseEvents.forEach(evt => {
+                        if (evt.event === 'message_start' && evt.data?.message) {
+                            messageId = evt.data.message.id;
+                            model = evt.data.message.model;
+                        } else if (evt.event === 'content_block_delta' && evt.data?.delta?.text) {
+                            textContent += evt.data.delta.text;
+                        } else if (evt.event === 'content_block_delta' && evt.data?.delta?.type === 'input_json_delta') {
+                            // Tool use input being streamed
+                        } else if (evt.event === 'content_block_start' && evt.data?.content_block?.type === 'tool_use') {
+                            toolUses.push(evt.data.content_block);
+                        } else if (evt.event === 'message_delta' && evt.data?.delta) {
+                            stopReason = evt.data.delta.stop_reason;
+                            if (evt.data.usage) {
+                                inputTokens = evt.data.usage.input_tokens || 0;
+                                outputTokens = evt.data.usage.output_tokens || 0;
+                            }
+                        }
+                    });
+
+                    html += `
+                        <div class="detail-subtitle" style="margin-top: 16px;">
+                            <span>📨 Reconstructed Response</span>
+                        </div>
+                        <div style="margin: 8px 0; padding: 12px; background: #161b22; border: 1px solid #30363d; border-radius: 6px;">
+                            <div style="display: grid; grid-template-columns: auto 1fr; gap: 8px 16px; margin-bottom: 12px; font-size: 12px;">
+                                ${messageId ? `
+                                <div style="color: #8b949e;">Message ID:</div>
+                                <div style="font-family: monospace; color: #c9d1d9;">${escapeHtml(messageId)}</div>
+                                ` : ''}
+                                ${model ? `
+                                <div style="color: #8b949e;">Model:</div>
+                                <div style="color: #58a6ff; font-weight: 600;">${escapeHtml(model)}</div>
+                                ` : ''}
+                                ${stopReason ? `
+                                <div style="color: #8b949e;">Stop Reason:</div>
+                                <div style="color: #c9d1d9;">${escapeHtml(stopReason)}</div>
+                                ` : ''}
+                                ${inputTokens > 0 || outputTokens > 0 ? `
+                                <div style="color: #8b949e;">Tokens:</div>
+                                <div style="color: #c9d1d9;">${inputTokens.toLocaleString()} in / ${outputTokens.toLocaleString()} out</div>
+                                ` : ''}
+                            </div>
+                            ${textContent ? `
+                            <div style="margin-top: 12px;">
+                                <div style="color: #8b949e; font-size: 11px; margin-bottom: 6px;">Text Content:</div>
+                                <div style="background: #0d1117; padding: 12px; border-radius: 4px; white-space: pre-wrap; font-family: monospace; font-size: 12px; color: #c9d1d9; max-height: 400px; overflow-y: auto;">${escapeHtml(textContent)}</div>
+                            </div>
+                            ` : ''}
+                            ${toolUses.length > 0 ? `
+                            <div style="margin-top: 12px;">
+                                <div style="color: #8b949e; font-size: 11px; margin-bottom: 6px;">Tool Calls: ${toolUses.length}</div>
+                                ${toolUses.map(tool => `
+                                    <div style="background: #0d1117; padding: 10px; border-radius: 4px; margin-top: 6px;">
+                                        <div style="color: #f0883e; font-weight: 600; font-size: 12px;">${escapeHtml(tool.name || 'Unknown')}</div>
+                                        <div style="color: #8b949e; font-size: 10px; font-family: monospace; margin-top: 4px;">${escapeHtml(tool.id || '')}</div>
+                                    </div>
+                                `).join('')}
+                            </div>
+                            ` : ''}
+                        </div>
+
+                        <div class="detail-subtitle" style="margin-top: 16px;">
+                            <span>⚡ SSE Stream Details (${responseDetails.sseEvents.length} events)</span>
+                            <button class="copy-btn" id="${toggleSSEBtnId}" onclick="toggleSSEEvents('${log.id}')">🔽 Collapse</button>
+                        </div>
+
+                        <!-- Formatted SSE events (default expanded) -->
+                        <div id="${sseDetailId}">
+                            ${responseDetails.sseEvents.map((evt, idx) => `
+                                <div style="margin: 8px 0; padding: 10px; background: #1c2128; border-left: 3px solid #58a6ff; border-radius: 4px;">
+                                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+                                        <div style="font-weight: 600; color: #58a6ff; font-size: 12px;">
+                                            Event #${idx + 1}: ${escapeHtml(evt.event || 'unknown')}
+                                        </div>
+                                    </div>
+                                    ${evt.data ? `
+                                    <div class="code-block" style="max-height: 300px; overflow-y: auto; margin-top: 6px;">
+                                        <pre style="font-size: 11px;">${formatJSON(evt.data)}</pre>
+                                    </div>
+                                    ` : '<div style="color: #8b949e; font-size: 11px;">No data</div>'}
+                                </div>
+                            `).join('')}
+                        </div>
+
+                        <!-- Raw SSE format (hidden by default) -->
+                        <div id="${sseRawId}" style="display: none;">
+                            <div class="code-block" style="max-height: 600px; overflow-y: auto;">
+                                <pre>${typeof log.response.body === 'string' ? escapeHtml(log.response.body) : ''}</pre>
+                            </div>
+                        </div>
+                    `;
+                }
+
+                // Text blocks
+                if (responseDetails.textBlocks.length > 0) {
+                    responseDetails.textBlocks.forEach((text, idx) => {
+                        const copyBtnId = `copy-text-${log.id}-${idx}`;
+                        const encodedText = encodeBase64(text);
+                        html += `
+                            <div class="detail-subtitle">
+                                <span>Text Output ${responseDetails.textBlocks.length > 1 ? `(${idx + 1}/${responseDetails.textBlocks.length})` : ''}</span>
+                                <button class="copy-btn" id="${copyBtnId}" data-copy-text="${encodedText}" onclick="copyFromElement('${copyBtnId}')">📋 Copy</button>
+                            </div>
+                            <div class="message-block">
+                                <div class="message-content">${escapeHtml(text)}</div>
+                            </div>
+                        `;
+                    });
+                }
+
+                // Tool calls
+                if (responseDetails.toolCalls.length > 0) {
+                    html += `<div class="detail-subtitle">Tool Calls (${responseDetails.toolCalls.length})</div>`;
+                    responseDetails.toolCalls.forEach((toolCall, idx) => {
+                        const copyBtnId = `copy-tool-${log.id}-${idx}`;
+                        const toolCallJson = JSON.stringify(toolCall.input, null, 2);
+                        const encodedJson = encodeBase64(toolCallJson);
+                        html += `
+                            <div class="tool-call">
+                                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
+                                    <div class="tool-name">${escapeHtml(toolCall.name)}</div>
+                                    <button class="copy-btn" id="${copyBtnId}" data-copy-text="${encodedJson}" onclick="copyFromElement('${copyBtnId}')">📋 Copy</button>
+                                </div>
+                                <div style="font-size: 11px; color: #8b949e; margin-bottom: 8px;">ID: ${escapeHtml(toolCall.id)}</div>
+                                <div class="code-block">
+                                    <pre>${formatJSON(toolCall.input)}</pre>
+                                </div>
+                            </div>
+                        `;
+                    });
+                }
+
+                html += `</div>`;
+            } else if (log.response && log.response.body) {
+                // Generic response body (collapsible)
+                const toggleBodyBtnId = `toggle-response-body-${log.id}`;
+                const responseBodyId = `response-body-${log.id}`;
+                const isCollapsed = collapsedSystemPrompts.has(`response-${log.id}`); // Reuse state tracking
+                html += `
+                    <div class="detail-section">
+                        <div class="detail-title">
+                            <span>📥 Response Body</span>
+                            <button class="copy-btn" id="${toggleBodyBtnId}" onclick="toggleResponseBody('${log.id}')">${isCollapsed ? '🔼 Expand' : '🔽 Collapse'}</button>
+                        </div>
+                        <div id="${responseBodyId}" class="code-block" style="max-height: 600px; overflow-y: auto; display: ${isCollapsed ? 'none' : 'block'};">
+                            <pre>${typeof log.response.body === 'string' ? escapeHtml(log.response.body) : formatJSON(log.response.body)}</pre>
+                        </div>
+                    </div>
+                `;
+            }
+
+            // Error
+            if (log.error) {
+                html += `
+                    <div class="detail-section">
+                        <div class="detail-title">❌ Error</div>
+                        <div class="code-block">
+                            <pre>${escapeHtml(log.error)}</pre>
+                        </div>
+                    </div>
+                `;
+            }
+
+            return html;
+        }
+
+        // Select a log
+        function selectLog(id) {
+            selectedLogId = id;
+            renderLogs();
+            renderDetailPanel();
+        }
+
+        // Filter logs
+        function filterLogs() {
+            const searchTerm = document.getElementById('searchInput').value.toLowerCase();
+
+            return allLogs.filter(log => {
+                const matchesSearch = !searchTerm ||
+                    log.endpoint.toLowerCase().includes(searchTerm) ||
+                    log.method.toLowerCase().includes(searchTerm) ||
+                    (log.response && log.response.status.toString().includes(searchTerm));
+
+                return matchesSearch;
+            });
+        }
+
+        // Calculate statistics
+        function calculateStats(logs) {
+            const totalRequests = logs.length;
+            const totalDuration = logs.reduce((sum, log) => sum + (log.duration || 0), 0);
+            const avgDuration = totalRequests > 0 ? Math.round(totalDuration / totalRequests) : 0;
+            const successCount = logs.filter(log => log.response && log.response.status >= 200 && log.response.status < 300).length;
+            const successRate = totalRequests > 0 ? Math.round((successCount / totalRequests) * 100) : 0;
+
+            document.getElementById('totalRequests').textContent = totalRequests;
+            document.getElementById('avgDuration').textContent = avgDuration + 'ms';
+            document.getElementById('successRate').textContent = successRate + '%';
+        }
+
+        // Render request list
+        function renderLogs() {
+            // Build relationship map before rendering
+            buildRelationshipMap();
+
+            const filteredLogs = filterLogs();
+            const requestList = document.getElementById('requestList');
+
+            if (filteredLogs.length === 0) {
+                requestList.innerHTML = `
+                    <div class="empty">
+                        <h2>No logs found</h2>
+                        <p>Logs will appear here as requests are made.</p>
+                    </div>
+                `;
+            } else {
+                requestList.innerHTML = filteredLogs.map(createRequestItem).join('');
+            }
+
+            calculateStats(allLogs);
+        }
+
+        // Render detail panel
+        function renderDetailPanel() {
+            const log = allLogs.find(l => l.id === selectedLogId);
+            const detailPanel = document.getElementById('detailPanel');
+
+            // Save scroll position before re-rendering
+            const scrollTop = detailPanel.scrollTop;
+
+            detailPanel.innerHTML = createDetailPanel(log);
+
+            // Restore scroll position after re-rendering
+            detailPanel.scrollTop = scrollTop;
+        }
+
+        // Refresh logs
+        async function refreshLogs() {
+            try {
+                const url = currentSessionId ? `/logs?sessionId=${currentSessionId}` : '/logs';
+                const response = await fetch(url);
+                const newLogs = await response.json();
+
+                // Keep selected log if it still exists
+                const hadSelection = selectedLogId !== null;
+                allLogs = newLogs;
+
+                if (hadSelection && !allLogs.find(l => l.id === selectedLogId)) {
+                    selectedLogId = null;
+                }
+
+                renderLogs();
+                if (selectedLogId) {
+                    renderDetailPanel();
+                }
+            } catch (error) {
+                console.error('Failed to fetch logs:', error);
+            }
+        }
+
+        // Load sessions
+        async function loadSessions() {
+            try {
+                const response = await fetch('/logs/sessions');
+                allSessions = await response.json();
+
+                // Get current server session
+                const currentResponse = await fetch('/logs/current-session');
+                const currentData = await currentResponse.json();
+                const serverSessionId = currentData.sessionId;
+
+                const sessionSelect = document.getElementById('sessionSelect');
+
+                if (allSessions.length === 0) {
+                    sessionSelect.innerHTML = '<option value="">No sessions yet</option>';
+                    currentSessionId = serverSessionId;
+                    updateSessionInfo();
+                    return;
+                }
+
+                // Build options
+                sessionSelect.innerHTML = allSessions.map(session => {
+                    const date = new Date(session.startedAt).toLocaleString();
+                    const isCurrent = session.sessionId === serverSessionId;
+                    const label = `${date} (${session.requestCount} requests)${isCurrent ? ' [ACTIVE]' : ''}`;
+                    return `<option value="${session.sessionId}">${label}</option>`;
+                }).join('');
+
+                // Select the most recent session (first in the list)
+                currentSessionId = allSessions[0].sessionId;
+                sessionSelect.value = currentSessionId;
+
+                updateSessionInfo();
+                await refreshLogs();
+            } catch (error) {
+                console.error('Failed to load sessions:', error);
+            }
+        }
+
+        // Handle session change
+        async function onSessionChange() {
+            const sessionSelect = document.getElementById('sessionSelect');
+            currentSessionId = sessionSelect.value;
+            updateSessionInfo();
+            await refreshLogs();
+        }
+
+        // Update session info display
+        function updateSessionInfo() {
+            const session = allSessions.find(s => s.sessionId === currentSessionId);
+            const sessionInfo = document.getElementById('sessionInfo');
+
+            if (session) {
+                const duration = new Date(session.lastActivity).getTime() - new Date(session.startedAt).getTime();
+                const minutes = Math.floor(duration / 60000);
+                sessionInfo.textContent = `${session.requestCount} requests, ${minutes}min duration`;
+            } else {
+                sessionInfo.textContent = 'New session';
+            }
+        }
+
+        // Clear current session logs
+        async function clearLogs() {
+            if (!currentSessionId) {
+                alert('No session selected');
+                return;
+            }
+
+            if (!confirm('Are you sure you want to clear logs for this session?')) {
+                return;
+            }
+
+            try {
+                await fetch(`/logs?sessionId=${currentSessionId}`, { method: 'DELETE' });
+                allLogs = [];
+                selectedLogId = null;
+                renderLogs();
+                renderDetailPanel();
+                await loadSessions();
+            } catch (error) {
+                console.error('Failed to clear logs:', error);
+                alert('Failed to clear logs');
+            }
+        }
+
+        // Delete current session
+        async function deleteCurrentSession() {
+            if (!currentSessionId) {
+                alert('No session selected');
+                return;
+            }
+
+            if (!confirm('Are you sure you want to delete this entire session? This cannot be undone.')) {
+                return;
+            }
+
+            try {
+                await fetch(`/logs/sessions/${currentSessionId}`, { method: 'DELETE' });
+                allLogs = [];
+                selectedLogId = null;
+                renderLogs();
+                renderDetailPanel();
+                await loadSessions();
+            } catch (error) {
+                console.error('Failed to delete session:', error);
+                alert('Failed to delete session');
+            }
+        }
+
+        // Set up filters
+        document.getElementById('searchInput').addEventListener('input', renderLogs);
+
+        // Auto-refresh
+        let refreshInterval;
+        document.getElementById('autoRefresh').addEventListener('change', (e) => {
+            if (e.target.checked) {
+                refreshInterval = setInterval(() => {
+                    refreshLogs();
+                    loadSessions(); // Also refresh session list
+                }, 2000);
+            } else {
+                clearInterval(refreshInterval);
+            }
+        });
+
+        // Initial load
+        loadSessions();
+        refreshInterval = setInterval(() => {
+            refreshLogs();
+            loadSessions();
+        }, 2000);
+    </script>
+</body>
+</html>

@@ -8,6 +8,7 @@ import invariant from "tiny-invariant"
 
 import { ensurePaths } from "./lib/paths"
 import { initProxyFromEnv } from "./lib/proxy"
+import { initializeLogger } from "./lib/request-logger"
 import { startSession } from "./lib/session-logger"
 import { generateEnvScript } from "./lib/shell"
 import { state } from "./lib/state"
@@ -51,6 +52,7 @@ export async function runServer(options: RunServerOptions): Promise<void> {
   state.sessionLogging = options.sessionLog
 
   await ensurePaths()
+  await initializeLogger()
   await cacheVSCodeVersion()
 
   if (options.sessionLog) {
