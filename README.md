@@ -1,351 +1,302 @@
-# Copilot API Proxy
+# Claude Code Log Viewer
 
-> [!WARNING]
-> This is a reverse-engineered proxy of GitHub Copilot API. It is not supported by GitHub, and may break unexpectedly. Use at your own risk.
-
-> [!WARNING]
-> **GitHub Security Notice:**  
-> Excessive automated or scripted use of Copilot (including rapid or bulk requests, such as via automated tools) may trigger GitHub's abuse-detection systems.  
-> You may receive a warning from GitHub Security, and further anomalous activity could result in temporary suspension of your Copilot access.
->
-> GitHub prohibits use of their servers for excessive automated bulk activity or any activity that places undue burden on their infrastructure.
->
-> Please review:
->
-> - [GitHub Acceptable Use Policies](https://docs.github.com/site-policy/acceptable-use-policies/github-acceptable-use-policies#4-spam-and-inauthentic-activity-on-github)
-> - [GitHub Copilot Terms](https://docs.github.com/site-policy/github-terms/github-terms-for-additional-products-and-features#github-copilot)
->
-> Use this proxy responsibly to avoid account restrictions.
-
-[![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/E1E519XS7W)
-
----
-
-**Note:** If you are using [opencode](https://github.com/sst/opencode), you do not need this project. Opencode supports GitHub Copilot provider out of the box.
-
----
-
-## Project Overview
-
-A reverse-engineered proxy for the GitHub Copilot API that exposes it as an OpenAI and Anthropic compatible service. This allows you to use GitHub Copilot with any tool that supports the OpenAI Chat Completions API or the Anthropic Messages API, including to power [Claude Code](https://docs.anthropic.com/en/docs/claude-code/overview).
+This log viewer provides a comprehensive interface to monitor and debug Claude API requests and responses through the copilot-api proxy.
 
 ## Features
 
-- **OpenAI & Anthropic Compatibility**: Exposes GitHub Copilot as an OpenAI-compatible (`/v1/chat/completions`, `/v1/models`, `/v1/embeddings`) and Anthropic-compatible (`/v1/messages`) API.
-- **Claude Code Integration**: Easily configure and launch [Claude Code](https://docs.anthropic.com/en/docs/claude-code/overview) to use Copilot as its backend with a simple command-line flag (`--claude-code`).
-- **Usage Dashboard**: A web-based dashboard to monitor your Copilot API usage, view quotas, and see detailed statistics.
-- **Rate Limit Control**: Manage API usage with rate-limiting options (`--rate-limit`) and a waiting mechanism (`--wait`) to prevent errors from rapid requests.
-- **Manual Request Approval**: Manually approve or deny each API request for fine-grained control over usage (`--manual`).
-- **Token Visibility**: Option to display GitHub and Copilot tokens during authentication and refresh for debugging (`--show-token`).
-- **Flexible Authentication**: Authenticate interactively or provide a GitHub token directly, suitable for CI/CD environments.
-- **Support for Different Account Types**: Works with individual, business, and enterprise GitHub Copilot plans.
-
-## Demo
-
-https://github.com/user-attachments/assets/7654b383-669d-4eb9-b23c-06d7aefee8c5
-
-## Prerequisites
-
-- Bun (>= 1.2.x)
-- GitHub account with Copilot subscription (individual, business, or enterprise)
+- **Real-time Request/Response Logging**: Automatically captures all requests and responses going through the proxy
+- **Beautiful Web Interface**: Modern, dark-themed UI inspired by GitHub's design
+- **Session Management**: View and manage multiple logging sessions with session selection dropdown
+- **Subagent Tracking**: Visual indicators and parent-child relationship tracking for Claude subagent requests
+- **SSE Streaming Support**: Properly handles and displays Server-Sent Events (SSE) streaming responses
+- **Detailed View**: Expandable log entries showing:
+  - Request/response headers
+  - Request/response bodies with JSON syntax highlighting
+  - Duration metrics
+  - HTTP status codes
+  - Timestamps
+  - Tool calls and tool results
+  - System prompts (collapsible)
+  - Message history with pagination
+- **Filtering & Search**: Filter by method, status code, or search by endpoint
+- **Statistics Dashboard**: View total requests, average duration, and success rate
+- **Auto-refresh**: Automatically updates every 2 seconds (can be toggled)
+- **Log Management**: Clear or delete sessions individually
 
 ## Installation
 
-To install dependencies, run:
+The log viewer is already integrated into the copilot-api project. No additional installation is required.
 
-```sh
-bun install
-```
+## Usage
 
-## Using with Docker
+### Starting the Server
 
-Build image
+Start the copilot-api server as usual:
 
-```sh
-docker build -t copilot-api .
-```
-
-Run the container
-
-```sh
-# Create a directory on your host to persist the GitHub token and related data
-mkdir -p ./copilot-data
-
-# Run the container with a bind mount to persist the token
-# This ensures your authentication survives container restarts
-
-docker run -p 4141:4141 -v $(pwd)/copilot-data:/root/.local/share/copilot-api copilot-api
-```
-
-> **Note:**
-> The GitHub token and related data will be stored in `copilot-data` on your host. This is mapped to `/root/.local/share/copilot-api` inside the container, ensuring persistence across restarts.
-
-### Docker with Environment Variables
-
-You can pass the GitHub token directly to the container using environment variables:
-
-```sh
-# Build with GitHub token
-docker build --build-arg GH_TOKEN=your_github_token_here -t copilot-api .
-
-# Run with GitHub token
-docker run -p 4141:4141 -e GH_TOKEN=your_github_token_here copilot-api
-
-# Run with additional options
-docker run -p 4141:4141 -e GH_TOKEN=your_token copilot-api start --verbose --port 4141
-```
-
-### Docker Compose Example
-
-```yaml
-version: "3.8"
-services:
-  copilot-api:
-    build: .
-    ports:
-      - "4141:4141"
-    environment:
-      - GH_TOKEN=your_github_token_here
-    restart: unless-stopped
-```
-
-The Docker image includes:
-
-- Multi-stage build for optimized image size
-- Non-root user for enhanced security
-- Health check for container monitoring
-- Pinned base image version for reproducible builds
-
-## Using with npx
-
-You can run the project directly using npx:
-
-```sh
-npx copilot-api@latest start
-```
-
-With options:
-
-```sh
-npx copilot-api@latest start --port 8080
-```
-
-For authentication only:
-
-```sh
-npx copilot-api@latest auth
-```
-
-## Command Structure
-
-Copilot API now uses a subcommand structure with these main commands:
-
-- `start`: Start the Copilot API server. This command will also handle authentication if needed.
-- `auth`: Run GitHub authentication flow without starting the server. This is typically used if you need to generate a token for use with the `--github-token` option, especially in non-interactive environments.
-- `check-usage`: Show your current GitHub Copilot usage and quota information directly in the terminal (no server required).
-- `debug`: Display diagnostic information including version, runtime details, file paths, and authentication status. Useful for troubleshooting and support.
-
-## Command Line Options
-
-### Start Command Options
-
-The following command line options are available for the `start` command:
-
-| Option         | Description                                                                   | Default    | Alias |
-| -------------- | ----------------------------------------------------------------------------- | ---------- | ----- |
-| --port         | Port to listen on                                                             | 4141       | -p    |
-| --verbose      | Enable verbose logging                                                        | false      | -v    |
-| --account-type | Account type to use (individual, business, enterprise)                        | individual | -a    |
-| --manual       | Enable manual request approval                                                | false      | none  |
-| --rate-limit   | Rate limit in seconds between requests                                        | none       | -r    |
-| --wait         | Wait instead of error when rate limit is hit                                  | false      | -w    |
-| --github-token | Provide GitHub token directly (must be generated using the `auth` subcommand) | none       | -g    |
-| --claude-code  | Generate a command to launch Claude Code with Copilot API config              | false      | -c    |
-| --show-token   | Show GitHub and Copilot tokens on fetch and refresh                           | false      | none  |
-| --proxy-env    | Initialize proxy from environment variables                                   | false      | none  |
-
-### Auth Command Options
-
-| Option       | Description               | Default | Alias |
-| ------------ | ------------------------- | ------- | ----- |
-| --verbose    | Enable verbose logging    | false   | -v    |
-| --show-token | Show GitHub token on auth | false   | none  |
-
-### Debug Command Options
-
-| Option | Description               | Default | Alias |
-| ------ | ------------------------- | ------- | ----- |
-| --json | Output debug info as JSON | false   | none  |
-
-## API Endpoints
-
-The server exposes several endpoints to interact with the Copilot API. It provides OpenAI-compatible endpoints and now also includes support for Anthropic-compatible endpoints, allowing for greater flexibility with different tools and services.
-
-### OpenAI Compatible Endpoints
-
-These endpoints mimic the OpenAI API structure.
-
-| Endpoint                    | Method | Description                                               |
-| --------------------------- | ------ | --------------------------------------------------------- |
-| `POST /v1/chat/completions` | `POST` | Creates a model response for the given chat conversation. |
-| `GET /v1/models`            | `GET`  | Lists the currently available models.                     |
-| `POST /v1/embeddings`       | `POST` | Creates an embedding vector representing the input text.  |
-
-### Anthropic Compatible Endpoints
-
-These endpoints are designed to be compatible with the Anthropic Messages API.
-
-| Endpoint                         | Method | Description                                                  |
-| -------------------------------- | ------ | ------------------------------------------------------------ |
-| `POST /v1/messages`              | `POST` | Creates a model response for a given conversation.           |
-| `POST /v1/messages/count_tokens` | `POST` | Calculates the number of tokens for a given set of messages. |
-
-### Usage Monitoring Endpoints
-
-New endpoints for monitoring your Copilot usage and quotas.
-
-| Endpoint     | Method | Description                                                  |
-| ------------ | ------ | ------------------------------------------------------------ |
-| `GET /usage` | `GET`  | Get detailed Copilot usage statistics and quota information. |
-| `GET /token` | `GET`  | Get the current Copilot token being used by the API.         |
-
-## Example Usage
-
-Using with npx:
-
-```sh
-# Basic usage with start command
-npx copilot-api@latest start
-
-# Run on custom port with verbose logging
-npx copilot-api@latest start --port 8080 --verbose
-
-# Use with a business plan GitHub account
-npx copilot-api@latest start --account-type business
-
-# Use with an enterprise plan GitHub account
-npx copilot-api@latest start --account-type enterprise
-
-# Enable manual approval for each request
-npx copilot-api@latest start --manual
-
-# Set rate limit to 30 seconds between requests
-npx copilot-api@latest start --rate-limit 30
-
-# Wait instead of error when rate limit is hit
-npx copilot-api@latest start --rate-limit 30 --wait
-
-# Provide GitHub token directly
-npx copilot-api@latest start --github-token ghp_YOUR_TOKEN_HERE
-
-# Run only the auth flow
-npx copilot-api@latest auth
-
-# Run auth flow with verbose logging
-npx copilot-api@latest auth --verbose
-
-# Show your Copilot usage/quota in the terminal (no server needed)
-npx copilot-api@latest check-usage
-
-# Display debug information for troubleshooting
-npx copilot-api@latest debug
-
-# Display debug information in JSON format
-npx copilot-api@latest debug --json
-
-# Initialize proxy from environment variables (HTTP_PROXY, HTTPS_PROXY, etc.)
-npx copilot-api@latest start --proxy-env
-```
-
-## Using the Usage Viewer
-
-After starting the server, a URL to the Copilot Usage Dashboard will be displayed in your console. This dashboard is a web interface for monitoring your API usage.
-
-1.  Start the server. For example, using npx:
-    ```sh
-    npx copilot-api@latest start
-    ```
-2.  The server will output a URL to the usage viewer. Copy and paste this URL into your browser. It will look something like this:
-    `https://ericc-ch.github.io/copilot-api?endpoint=http://localhost:4141/usage`
-    - If you use the `start.bat` script on Windows, this page will open automatically.
-
-The dashboard provides a user-friendly interface to view your Copilot usage data:
-
-- **API Endpoint URL**: The dashboard is pre-configured to fetch data from your local server endpoint via the URL query parameter. You can change this URL to point to any other compatible API endpoint.
-- **Fetch Data**: Click the "Fetch" button to load or refresh the usage data. The dashboard will automatically fetch data on load.
-- **Usage Quotas**: View a summary of your usage quotas for different services like Chat and Completions, displayed with progress bars for a quick overview.
-- **Detailed Information**: See the full JSON response from the API for a detailed breakdown of all available usage statistics.
-- **URL-based Configuration**: You can also specify the API endpoint directly in the URL using a query parameter. This is useful for bookmarks or sharing links. For example:
-  `https://ericc-ch.github.io/copilot-api?endpoint=http://your-api-server/usage`
-
-## Using with Claude Code
-
-This proxy can be used to power [Claude Code](https://docs.anthropic.com/en/claude-code), an experimental conversational AI assistant for developers from Anthropic.
-
-There are two ways to configure Claude Code to use this proxy:
-
-### Interactive Setup with `--claude-code` flag
-
-To get started, run the `start` command with the `--claude-code` flag:
-
-```sh
-npx copilot-api@latest start --claude-code
-```
-
-You will be prompted to select a primary model and a "small, fast" model for background tasks. After selecting the models, a command will be copied to your clipboard. This command sets the necessary environment variables for Claude Code to use the proxy.
-
-Paste and run this command in a new terminal to launch Claude Code.
-
-### Manual Configuration with `settings.json`
-
-Alternatively, you can configure Claude Code by creating a `.claude/settings.json` file in your project's root directory. This file should contain the environment variables needed by Claude Code. This way you don't need to run the interactive setup every time.
-
-Here is an example `.claude/settings.json` file:
-
-```json
-{
-  "env": {
-    "ANTHROPIC_BASE_URL": "http://localhost:4141",
-    "ANTHROPIC_AUTH_TOKEN": "dummy",
-    "ANTHROPIC_MODEL": "gpt-4.1",
-    "ANTHROPIC_DEFAULT_SONNET_MODEL": "gpt-4.1",
-    "ANTHROPIC_SMALL_FAST_MODEL": "gpt-4.1",
-    "ANTHROPIC_DEFAULT_HAIKU_MODEL": "gpt-4.1",
-    "DISABLE_NON_ESSENTIAL_MODEL_CALLS": "1",
-    "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1"
-  },
-  "permissions": {
-    "deny": [
-      "WebSearch"
-    ]
-  }
-}
-```
-
-You can find more options here: [Claude Code settings](https://docs.anthropic.com/en/docs/claude-code/settings#environment-variables)
-
-You can also read more about IDE integration here: [Add Claude Code to your IDE](https://docs.anthropic.com/en/docs/claude-code/ide-integrations)
-
-## Running from Source
-
-The project can be run from source in several ways:
-
-### Development Mode
-
-```sh
+```bash
+cd ../copilot-api
 bun run dev
 ```
 
-### Production Mode
+Or in production:
 
-```sh
+```bash
 bun run start
 ```
 
-## Usage Tips
+### Accessing the Log Viewer
 
-- To avoid hitting GitHub Copilot's rate limits, you can use the following flags:
-  - `--manual`: Enables manual approval for each request, giving you full control over when requests are sent.
-  - `--rate-limit <seconds>`: Enforces a minimum time interval between requests. For example, `copilot-api start --rate-limit 30` will ensure there's at least a 30-second gap between requests.
-  - `--wait`: Use this with `--rate-limit`. It makes the server wait for the cooldown period to end instead of rejecting the request with an error. This is useful for clients that don't automatically retry on rate limit errors.
-- If you have a GitHub business or enterprise plan account with Copilot, use the `--account-type` flag (e.g., `--account-type business`). See the [official documentation](https://docs.github.com/en/enterprise-cloud@latest/copilot/managing-copilot/managing-github-copilot-in-your-organization/managing-access-to-github-copilot-in-your-organization/managing-github-copilot-access-to-your-organizations-network#configuring-copilot-subscription-based-network-routing-for-your-enterprise-or-organization) for more details.
+Once the server is running, open your browser and navigate to:
+
+```
+http://localhost:3000/viewer
+```
+
+(Replace `3000` with your configured port if different)
+
+### Using the Interface
+
+#### Main Features
+
+1. **Session Management**:
+   - Select different logging sessions from the dropdown in the header
+   - The active session is marked with `[ACTIVE]`
+   - View session statistics (request count, duration)
+   - Clear or delete individual sessions
+
+2. **View Logs**: All requests are automatically logged and displayed in the main list
+   - Parent requests show spawned subagents count
+   - Subagent requests are visually distinguished with a purple indicator
+   - Click "Jump to" links to navigate between parent and child requests
+
+3. **Expand Details**: Click on any log entry to view full request/response details
+   - System prompts are collapsible (expand/collapse)
+   - Message history shows first 10 messages by default with "Show All" option
+   - SSE streaming responses are automatically detected and formatted
+   - Tool calls and results are highlighted with syntax coloring
+
+4. **Search**: Use the search bar to filter logs by endpoint, method, or status
+
+5. **Auto-refresh**: Enable/disable automatic refresh (updates every 2 seconds)
+
+6. **Copy Functions**: Copy buttons available for:
+   - System prompts
+   - Text outputs
+   - Tool call inputs
+   - Raw response bodies
+
+#### Statistics
+
+The dashboard displays:
+- **Total Requests**: Count of all logged requests
+- **Average Duration**: Mean response time in milliseconds
+- **Success Rate**: Percentage of 2xx responses
+
+#### Log Entry Details
+
+Each log entry shows:
+- HTTP method (color-coded)
+- Endpoint path
+- Model name
+- Status code (color-coded by category)
+- Response duration
+- Timestamp
+- Badges for subagent type and operations (e.g., Context Summary)
+- Message count and tool call count
+- Spawned subagent count (if any)
+
+When expanded, you can view:
+- Complete request headers
+- Request body (with JSON syntax highlighting)
+- Complete response headers
+- Response body (with JSON syntax highlighting or SSE event stream)
+- System prompt (collapsible)
+- Full message history (paginated)
+- Available tools list
+- Tool calls with parameters
+- Parent/child request relationships
+- Error messages (if any)
+
+#### Understanding SSE Responses
+
+The viewer automatically detects Server-Sent Events (SSE) streaming responses and displays them in two formats:
+
+1. **Reconstructed Response**: Shows the final assembled response with:
+   - Message ID and model
+   - Token usage (input/output)
+   - Complete text content
+   - Tool calls made
+
+2. **SSE Event Stream**: Shows individual streaming events:
+   - `message_start`: Initial message metadata
+   - `content_block_start`: Beginning of content blocks
+   - `content_block_delta`: Streaming text/JSON chunks
+   - `content_block_stop`: End of content blocks
+   - `message_delta`: Final message updates
+
+## API Endpoints
+
+The log viewer provides a REST API for programmatic access:
+
+### List Sessions
+
+```
+GET /logs/sessions
+```
+
+Returns all logging sessions with metadata:
+```json
+[
+  {
+    "sessionId": "uuid",
+    "startedAt": "ISO 8601 timestamp",
+    "lastActivity": "ISO 8601 timestamp",
+    "requestCount": 42
+  }
+]
+```
+
+### Get Current Session
+
+```
+GET /logs/current-session
+```
+
+Returns the currently active session ID:
+```json
+{
+  "sessionId": "uuid"
+}
+```
+
+### Get Logs for Session
+
+```
+GET /logs?sessionId=<id>&limit=100
+```
+
+Returns up to 100 most recent log entries for the specified session (default limit).
+If `sessionId` is omitted, returns logs from the current session.
+
+### Get Specific Log Entry
+
+```
+GET /logs/:id?sessionId=<session-id>
+```
+
+Returns a single log entry by ID. Optionally filter by session.
+
+### Clear Session Logs
+
+```
+DELETE /logs?sessionId=<id>
+```
+
+Clears all logs for the specified session (keeps the session file but empties it).
+
+### Delete Session
+
+```
+DELETE /logs/sessions/:sessionId
+```
+
+Completely deletes a session and its log file.
+
+## File Locations
+
+- **Log Files**: Stored in `<data-dir>/sessions/requests-<session-id>.jsonl` (one file per session)
+- **Web Interface**: `src/public/log-viewer.html`
+- **Logger Module**: `src/lib/request-logger.ts`
+- **Middleware**: `src/lib/request-logger-middleware.ts`
+- **API Routes**: `src/routes/logs/route.ts`
+
+## Log Format
+
+Logs are stored in JSONL (JSON Lines) format, with each line containing:
+
+```json
+{
+  "id": "uuid",
+  "timestamp": "ISO 8601 timestamp",
+  "endpoint": "/v1/messages",
+  "method": "POST",
+  "request": {
+    "headers": {},
+    "body": {}
+  },
+  "response": {
+    "status": 200,
+    "headers": {},
+    "body": {}
+  },
+  "duration": 1234
+}
+```
+
+## Performance Considerations
+
+- Logs are stored in separate JSONL files per session
+- Sessions automatically timeout after 5 minutes of inactivity, creating a new session
+- Use the "Clear Session" feature to empty a session's logs
+- Use the "Delete Session" feature to completely remove old sessions
+- Auto-refresh can be disabled if viewing many logs to reduce browser load
+- The viewer shows the most recent 100 entries by default (configurable via API)
+- Message history is paginated (first 10 messages shown, expandable)
+
+## Privacy & Security
+
+- All logs are stored locally on your machine
+- The log viewer is only accessible from localhost by default
+- Request/response bodies may contain sensitive data - be careful when sharing logs
+- Consider clearing logs after debugging sessions
+
+## Troubleshooting
+
+### Logs not appearing
+
+1. Check that the server is running
+2. Verify that requests are actually going through the proxy
+3. Check the server console for any error messages
+4. Ensure the sessions directory exists and is writable
+5. Verify the correct session is selected in the dropdown
+
+### Viewer not loading
+
+1. Verify the server is accessible at the correct port
+2. Check browser console for JavaScript errors
+3. Ensure `/viewer` endpoint is properly configured
+4. Hard refresh the page (Ctrl+F5 or Cmd+Shift+R) to clear cache
+
+### "Failed to parse response" errors
+
+If you see parsing errors in the console:
+1. Ensure you're using the latest version with SSE support
+2. The viewer now automatically detects and handles SSE streaming responses
+3. Check that the log files aren't corrupted (each line should be valid JSON)
+
+### Performance issues
+
+1. Clear old logs if the log file is large using "Clear Session"
+2. Delete unused sessions using "Delete Session"
+3. Disable auto-refresh when viewing many logs
+4. Use filters to reduce the number of displayed entries
+5. Collapse system prompts and message history to improve render performance
+
+### Subagent relationships not showing
+
+1. Ensure both parent and child requests are in the same session
+2. The viewer automatically detects Task tool calls and tool_result blocks
+3. Refresh the page if relationships don't appear immediately
+
+## Contributing
+
+To modify the log viewer:
+
+1. **UI Changes**: Edit `src/public/log-viewer.html`
+2. **Logging Logic**: Edit `src/lib/request-logger.ts`
+3. **Middleware**: Edit `src/lib/request-logger-middleware.ts`
+4. **API Routes**: Edit `src/routes/logs/route.ts`
+
+## License
+
+Same as copilot-api project.
